@@ -1,47 +1,33 @@
+
 package at.fhjoanneum.passwordmanager
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.fragment.app.FragmentActivity
 import at.fhjoanneum.passwordmanager.ui.theme.PasswordManagerTheme
 
-class MainActivity : ComponentActivity() {
+/**
+ * Main activity of the Password Manager application.
+ *
+ * FragmentActivity is required for Android BiometricPrompt.
+ */
+class MainActivity : FragmentActivity() {
+
+    /**
+     * Initializes the activity and sets up the Compose UI.
+     *
+     * @param savedInstanceState Previously saved activity state.
+     */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         enableEdgeToEdge()
+
         setContent {
             PasswordManagerTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+                // Password Manager screens will be connected here.
             }
         }
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    PasswordManagerTheme {
-        Greeting("Android")
     }
 }
