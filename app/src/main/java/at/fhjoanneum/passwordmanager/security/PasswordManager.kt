@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import android.security.keystore.KeyPermanentlyInvalidatedException
 
 /**
  * Coordinates password encryption, biometric authentication and storage.
@@ -110,6 +111,15 @@ class PasswordManager(
                     }
                 )
 
+            } catch (exception: KeyPermanentlyInvalidatedException) {
+                onResult(
+                    Result.failure(
+                        IllegalStateException(
+                            "Your biometric credentials have changed. The encryption key is no longer valid.",
+                            exception
+                        )
+                    )
+                )
             } catch (exception: Exception) {
                 onResult(Result.failure(exception))
             }
@@ -175,6 +185,15 @@ class PasswordManager(
                     }
                 )
 
+            } catch (exception: KeyPermanentlyInvalidatedException) {
+                onResult(
+                    Result.failure(
+                        IllegalStateException(
+                            "Your biometric credentials have changed. The encryption key is no longer valid.",
+                            exception
+                        )
+                    )
+                )
             } catch (exception: Exception) {
                 onResult(Result.failure(exception))
             }
