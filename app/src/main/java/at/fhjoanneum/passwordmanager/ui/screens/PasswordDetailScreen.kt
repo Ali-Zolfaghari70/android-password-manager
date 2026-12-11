@@ -28,6 +28,7 @@ import at.fhjoanneum.passwordmanager.data.model.PasswordEntry
  * @param entry Selected password entry.
  * @param decryptedPassword Decrypted password, or null when hidden.
  * @param onRevealPassword Called when the user requests password access.
+ * @param onHidePassword Called when the user hides the password.
  * @param onDelete Called when the user requests deletion.
  * @param onBack Called when the user returns to the previous screen.
  */
@@ -37,6 +38,7 @@ fun PasswordDetailScreen(
     entry: PasswordEntry,
     decryptedPassword: String?,
     onRevealPassword: () -> Unit,
+    onHidePassword: () -> Unit,
     onDelete: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -104,6 +106,13 @@ fun PasswordDetailScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     fontFamily = FontFamily.Monospace
                 )
+
+                OutlinedButton(
+                    onClick = onHidePassword,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Hide Password")
+                }
             }
 
             OutlinedButton(

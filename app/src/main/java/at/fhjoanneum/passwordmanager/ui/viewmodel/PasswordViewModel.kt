@@ -1,34 +1,39 @@
 
 package at.fhjoanneum.passwordmanager.ui.viewmodel
 
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import at.fhjoanneum.passwordmanager.data.model.PasswordEntry
 import at.fhjoanneum.passwordmanager.data.repository.PasswordRepository
+import at.fhjoanneum.passwordmanager.security.PasswordManager
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
  * Manages password data and UI state.
  *
- * This ViewModel communicates with PasswordRepository
- * and provides saved password entries to the UI.
+ * Password encryption and biometric authentication
+ * are handled by PasswordManager.
  *
- * Plaintext passwords must never be stored in this ViewModel.
+ * Plaintext passwords are never stored in the database
+ * or in a persistent ViewModel state.
  *
- * @property repository Repository used to manage password entries.
+ * @property repository Repository used to access password entries.
+ * @property passwordManager Handles encryption and biometric authentication.
  */
 class PasswordViewModel(
-    private val repository: PasswordRepository
+    private val repository: PasswordRepository,
+    private val passwordManager: PasswordManager
 ) : ViewModel() {
 
     /**
      * Observable list of all saved password entries.
      *
-     * The UI automatically receives updates when the database changes.
+     * The UI receives updates whenever the database changes.
      */
     val passwords: StateFlow<List<PasswordEntry>> =
         repository.getAllPasswords().stateIn(
@@ -44,37 +49,76 @@ class PasswordViewModel(
     val errorMessage: StateFlow<String?> = _errorMessage
 
     /**
-     * Adds a new encrypted password entry.
-     *
-     * The password must already be encrypted before calling this method.
-     *
-     * @param entry Encrypted password entry to save.
+     * Stores the decrypted password temporarily for display.
      */
-    fun addPassword(entry: PasswordEntry) {
-        viewModelScope.launch {
-            try {
-                repository.addPassword(entry)
+    private val _decryptedPassword = MutableStateFlow<String?>(null)
+    val decryptedPassword: StateFlow<String?> = _decryptedPassword
+
+    /**
+     * Saves a password after biometric authentication and encryption.
+     *
+     * @param activity Activity used to display the biometric prompt.
+     * @param title Title of the password entry.
+     * @param username Username associated with the entry.
+     * @param password Plaintext password to encrypt.
+     * @param onSuccess Callback invoked after successful storage.
+     */
+    fun savePassword(
+        activity: FragmentActivity,
+        title: String,
+        username: String,
+        password: String,
+        onSuccess: () -> Unit
+    ) {
+        passwordManager.savePassword(
+            activity = activity,
+            scope = viewModelScope,
+            title = title,
+            username = username,
+            password = password
+        ) { result ->
+            result.onSuccess {
                 _errorMessage.value = null
-            } catch (exception: Exception) {
-                _errorMessage.value = "Could not save password entry."
+                onSuccess()
+            }.onFailure { exception ->
+                _errorMessage.value =
+                    exception.message ?: "Could not save password entry."
             }
         }
     }
 
     /**
-     * Updates an existing password entry.
+     * Requests biometric authentication before revealing a password.
      *
-     * @param entry Updated password entry.
+     * @param activity Activity used to display the biometric prompt.
+     * @param entry Password entry to decrypt.
      */
-    fun updatePassword(entry: PasswordEntry) {
-        viewModelScope.launch {
-            try {
-                repository.updatePassword(entry)
+    fun revealPassword(
+        activity: FragmentActivity,
+        entry: PasswordEntry
+    ) {
+        _decryptedPassword.value = null
+
+        passwordManager.revealPassword(
+            activity = activity,
+            scope = viewModelScope,
+            entry = entry
+        ) { result ->
+            result.onSuccess { password ->
+                _decryptedPassword.value = password
                 _errorMessage.value = null
-            } catch (exception: Exception) {
-                _errorMessage.value = "Could not update password entry."
+            }.onFailure { exception ->
+                _errorMessage.value =
+                    exception.message ?: "Could not decrypt password."
             }
         }
+    }
+
+    /**
+     * Hides and clears the temporarily displayed password.
+     */
+    fun hidePassword() {
+        _decryptedPassword.value = null
     }
 
     /**
@@ -87,6 +131,7 @@ class PasswordViewModel(
             try {
                 repository.deletePassword(id)
                 _errorMessage.value = null
+                _decryptedPassword.value = null
             } catch (exception: Exception) {
                 _errorMessage.value = "Could not delete password entry."
             }

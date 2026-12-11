@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
  * Displays a form for creating a new password entry.
  *
  * The entered password is kept temporarily in UI state.
- * It must be encrypted before it is stored in the database.
+ * It is cleared immediately after the save request or cancellation.
  *
  * @param onSave Called with the title, username and plaintext password.
  * @param onCancel Called when the user cancels the form.
@@ -96,7 +96,16 @@ fun AddPasswordScreen(
 
             Button(
                 onClick = {
-                    onSave(title.trim(), username.trim(), password)
+                    val passwordToSave = password
+
+                    // Clear the password from UI state immediately.
+                    password = ""
+
+                    onSave(
+                        title.trim(),
+                        username.trim(),
+                        passwordToSave
+                    )
                 },
                 enabled = isFormValid,
                 modifier = Modifier.fillMaxWidth()
@@ -105,7 +114,11 @@ fun AddPasswordScreen(
             }
 
             Button(
-                onClick = onCancel,
+                onClick = {
+                    // Clear the password before leaving the screen.
+                    password = ""
+                    onCancel()
+                },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Cancel")

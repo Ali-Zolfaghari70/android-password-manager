@@ -5,11 +5,16 @@ import android.app.Application
 import at.fhjoanneum.passwordmanager.data.local.DatabaseProvider
 import at.fhjoanneum.passwordmanager.data.repository.PasswordRepository
 import at.fhjoanneum.passwordmanager.data.repository.PasswordRepositoryImpl
+import at.fhjoanneum.passwordmanager.security.PasswordManager
+import at.fhjoanneum.passwordmanager.security.biometric.BiometricPromptManager
+import at.fhjoanneum.passwordmanager.security.keystore.AesEncryptionManager
+import at.fhjoanneum.passwordmanager.security.keystore.KeystoreManager
 
 /**
  * Main Application class.
  *
- * Initializes the database and repository used by the application.
+ * Initializes the database, repository and security components
+ * used by the application.
  */
 class PasswordApplication : Application() {
 
@@ -29,5 +34,42 @@ class PasswordApplication : Application() {
      */
     val passwordRepository: PasswordRepository by lazy {
         PasswordRepositoryImpl(database.passwordDao())
+    }
+
+    /**
+     * Provides the Android Keystore manager.
+     *
+     * This component manages the AES encryption key.
+     */
+    private val keystoreManager by lazy {
+        KeystoreManager()
+    }
+
+    /**
+     * Provides the AES encryption manager.
+     */
+    private val encryptionManager by lazy {
+        AesEncryptionManager(keystoreManager)
+    }
+
+    /**
+     * Provides the biometric authentication manager.
+     */
+    private val biometricManager by lazy {
+        BiometricPromptManager()
+    }
+
+    /**
+     * Provides the central password management component.
+     *
+     * It coordinates encryption, biometric authentication
+     * and database operations.
+     */
+    val passwordManager: PasswordManager by lazy {
+        PasswordManager(
+            repository = passwordRepository,
+            encryptionManager = encryptionManager,
+            biometricManager = biometricManager
+        )
     }
 }
