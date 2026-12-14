@@ -21,3 +21,4 @@ keystore.properties
 secrets.properties
 *.apk
 *.aab
+/app/release/
