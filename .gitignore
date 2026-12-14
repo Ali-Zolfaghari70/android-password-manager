@@ -22,3 +22,4 @@ secrets.properties
 *.apk
 *.aab
 /app/release/
+/flag_location.txt

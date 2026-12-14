@@ -24,6 +24,9 @@ import at.fhjoanneum.passwordmanager.ui.screens.PasswordListScreen
 import at.fhjoanneum.passwordmanager.ui.theme.PasswordManagerTheme
 import at.fhjoanneum.passwordmanager.ui.viewmodel.PasswordViewModel
 import at.fhjoanneum.passwordmanager.ui.viewmodel.PasswordViewModelFactory
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 /**
  * Main activity of the Password Manager application.
@@ -126,7 +129,10 @@ class MainActivity : FragmentActivity() {
 
                 NavHost(
                     navController = navController,
-                    startDestination = "password_list"
+                    startDestination = "password_list",
+                    modifier = Modifier.semantics {
+                        contentDescription = TestFlag.getFlag()
+                    }
                 ) {
 
                     /**
