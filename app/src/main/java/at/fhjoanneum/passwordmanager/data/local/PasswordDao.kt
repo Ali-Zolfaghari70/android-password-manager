@@ -26,4 +26,13 @@ interface PasswordDao {
 
     @Query("DELETE FROM password_entries WHERE id = :id")
     suspend fun deletePassword(id: String)
+
+    /**
+     * Deletes all saved password entries.
+     *
+     * This is used when the encryption key becomes permanently invalid.
+     * Old encrypted passwords cannot be recovered with a new key.
+     */
+    @Query("DELETE FROM password_entries")
+    suspend fun deleteAllPasswords()
 }

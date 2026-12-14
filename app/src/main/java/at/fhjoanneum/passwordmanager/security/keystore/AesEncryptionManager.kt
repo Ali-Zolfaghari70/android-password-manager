@@ -1,7 +1,6 @@
 
 package at.fhjoanneum.passwordmanager.security.keystore
 
-import android.security.keystore.KeyProperties
 import java.nio.charset.StandardCharsets
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -11,6 +10,11 @@ import javax.crypto.spec.GCMParameterSpec
  *
  * The encryption key is managed by KeystoreManager.
  * Biometric authentication is performed separately using BiometricPrompt.
+ *
+ * Initial key creation must only happen when the database contains
+ * no previously encrypted password entries.
+ *
+ * @property keystoreManager Manages the AES key in Android Keystore.
  */
 class AesEncryptionManager(
     private val keystoreManager: KeystoreManager
@@ -22,19 +26,47 @@ class AesEncryptionManager(
     }
 
     /**
-     * Creates a Cipher prepared for password encryption.
+     * Creates a Cipher using the existing encryption key.
      *
-     * The returned Cipher must be passed to BiometricPrompt
+     * This method never creates a replacement key.
+     * The Cipher must be authenticated through BiometricPrompt
      * using a CryptoObject before calling doFinal().
      *
      * @return Initialized Cipher for encryption.
+     * @throws IllegalStateException if the encryption key does not exist.
      */
     fun createEncryptionCipher(): Cipher {
+        val secretKey = keystoreManager.getExistingSecretKey()
+            ?: throw IllegalStateException(
+                "The encryption key does not exist."
+            )
+
         val cipher = Cipher.getInstance(TRANSFORMATION)
 
         cipher.init(
             Cipher.ENCRYPT_MODE,
-            keystoreManager.getOrCreateSecretKey()
+            secretKey
+        )
+
+        return cipher
+    }
+
+    /**
+     * Creates a Cipher with a newly generated initial key.
+     *
+     * This method must only be called when no encrypted password
+     * entries exist in the database.
+     *
+     * @return Initialized Cipher for initial encryption.
+     */
+    fun createInitialEncryptionCipher(): Cipher {
+        val secretKey = keystoreManager.createNewSecretKey()
+
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+
+        cipher.init(
+            Cipher.ENCRYPT_MODE,
+            secretKey
         )
 
         return cipher
@@ -43,23 +75,28 @@ class AesEncryptionManager(
     /**
      * Creates a Cipher prepared for password decryption.
      *
-     * The original initialization vector is required
-     * to decrypt the stored ciphertext.
+     * The existing key and original initialization vector
+     * are required to decrypt the stored ciphertext.
      *
-     * The returned Cipher must be authenticated using
-     * BiometricPrompt before calling doFinal().
+     * This method never creates a replacement key.
      *
      * @param initializationVector IV saved with the ciphertext.
      * @return Initialized Cipher for decryption.
+     * @throws IllegalStateException if the encryption key does not exist.
      */
     fun createDecryptionCipher(
         initializationVector: ByteArray
     ): Cipher {
+        val secretKey = keystoreManager.getExistingSecretKey()
+            ?: throw IllegalStateException(
+                "The encryption key does not exist."
+            )
+
         val cipher = Cipher.getInstance(TRANSFORMATION)
 
         cipher.init(
             Cipher.DECRYPT_MODE,
-            keystoreManager.getOrCreateSecretKey(),
+            secretKey,
             GCMParameterSpec(
                 GCM_TAG_LENGTH,
                 initializationVector
@@ -68,6 +105,19 @@ class AesEncryptionManager(
 
         return cipher
     }
+
+
+    /**
+     * Replaces the existing encryption key with a new key.
+     *
+     * This method must only be called after all previously
+     * encrypted password entries have been deleted.
+     */
+    fun resetEncryptionKey() {
+        keystoreManager.createNewSecretKey()
+    }
+
+
 
     /**
      * Encrypts a password using an authenticated Cipher.

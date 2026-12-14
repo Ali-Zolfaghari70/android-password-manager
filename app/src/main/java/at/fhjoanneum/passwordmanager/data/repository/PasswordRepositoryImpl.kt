@@ -69,4 +69,13 @@ class PasswordRepositoryImpl(
     override suspend fun deletePassword(id: String) {
         passwordDao.deletePassword(id)
     }
+
+    /**
+     * Deletes all saved password entries.
+     *
+     * This operation is used when the encryption key becomes invalid.
+     */
+    override suspend fun deleteAllPasswords() {
+        passwordDao.deleteAllPasswords()
+    }
 }

@@ -6,23 +6,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import at.fhjoanneum.passwordmanager.data.model.PasswordEntry
 import at.fhjoanneum.passwordmanager.data.repository.PasswordRepository
+import at.fhjoanneum.passwordmanager.security.InvalidatedEncryptionKeyException
 import at.fhjoanneum.passwordmanager.security.PasswordManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Manages password data and UI state.
+ * ViewModel for managing password entries.
  *
- * Password encryption and biometric authentication
- * are handled by PasswordManager.
+ * Coordinates UI actions with the repository and PasswordManager.
+ * Exposes observable states to the Compose UI.
  *
- * Plaintext passwords are never stored in the database
- * or in a persistent ViewModel state.
- *
- * @property repository Repository used to access password entries.
+ * @property repository Provides access to stored password entries.
  * @property passwordManager Handles encryption and biometric authentication.
  */
 class PasswordViewModel(
@@ -31,9 +30,7 @@ class PasswordViewModel(
 ) : ViewModel() {
 
     /**
-     * Observable list of all saved password entries.
-     *
-     * The UI receives updates whenever the database changes.
+     * Observable list of saved password entries.
      */
     val passwords: StateFlow<List<PasswordEntry>> =
         repository.getAllPasswords().stateIn(
@@ -42,26 +39,29 @@ class PasswordViewModel(
             initialValue = emptyList()
         )
 
-    /**
-     * Stores an error message that can be displayed by the UI.
-     */
     private val _errorMessage = MutableStateFlow<String?>(null)
-    val errorMessage: StateFlow<String?> = _errorMessage
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    /**
-     * Stores the decrypted password temporarily for display.
-     */
     private val _decryptedPassword = MutableStateFlow<String?>(null)
-    val decryptedPassword: StateFlow<String?> = _decryptedPassword
+    val decryptedPassword: StateFlow<String?> =
+        _decryptedPassword.asStateFlow()
 
     /**
-     * Saves a password after biometric authentication and encryption.
-     *
-     * @param activity Activity used to display the biometric prompt.
-     * @param title Title of the password entry.
-     * @param username Username associated with the entry.
-     * @param password Plaintext password to encrypt.
-     * @param onSuccess Callback invoked after successful storage.
+     * Indicates whether the encryption key requires a reset.
+     */
+    private val _keyResetRequired = MutableStateFlow(false)
+    val keyResetRequired: StateFlow<Boolean> =
+        _keyResetRequired.asStateFlow()
+
+    /**
+     * Indicates whether the key reset operation is running.
+     */
+    private val _isResettingKey = MutableStateFlow(false)
+    val isResettingKey: StateFlow<Boolean> =
+        _isResettingKey.asStateFlow()
+
+    /**
+     * Saves a password after biometric authentication.
      */
     fun savePassword(
         activity: FragmentActivity,
@@ -79,19 +79,16 @@ class PasswordViewModel(
         ) { result ->
             result.onSuccess {
                 _errorMessage.value = null
+                _keyResetRequired.value = false
                 onSuccess()
             }.onFailure { exception ->
-                _errorMessage.value =
-                    exception.message ?: "Could not save password entry."
+                handlePasswordError(exception)
             }
         }
     }
 
     /**
-     * Requests biometric authentication before revealing a password.
-     *
-     * @param activity Activity used to display the biometric prompt.
-     * @param entry Password entry to decrypt.
+     * Reveals a password after successful biometric authentication.
      */
     fun revealPassword(
         activity: FragmentActivity,
@@ -108,23 +105,85 @@ class PasswordViewModel(
                 _decryptedPassword.value = password
                 _errorMessage.value = null
             }.onFailure { exception ->
-                _errorMessage.value =
-                    exception.message ?: "Could not decrypt password."
+                handlePasswordError(exception)
             }
         }
     }
 
     /**
-     * Hides and clears the temporarily displayed password.
+     * Handles errors returned by PasswordManager.
+     *
+     * A permanently invalidated key requires user confirmation
+     * before the stored entries can be deleted.
+     */
+    private fun handlePasswordError(exception: Throwable) {
+        if (exception is InvalidatedEncryptionKeyException) {
+            _decryptedPassword.value = null
+            _keyResetRequired.value = true
+            _errorMessage.value =
+                "Your biometric credentials have changed. " +
+                        "Your saved passwords cannot be accessed."
+        } else {
+            _errorMessage.value =
+                exception.message ?: "An unexpected error occurred."
+        }
+    }
+
+
+    /**
+     * Confirms and executes the encryption key reset.
+     *
+     * After a successful reset, the success callback is executed.
+     *
+     * @param onSuccess Action performed after a successful reset.
+     */
+    fun confirmKeyReset(onSuccess: () -> Unit) {
+        if (_isResettingKey.value) return
+
+        viewModelScope.launch {
+            _isResettingKey.value = true
+
+            try {
+                passwordManager.resetEncryptionKey()
+
+                _decryptedPassword.value = null
+                _errorMessage.value = null
+                _keyResetRequired.value = false
+
+                // Return to the main screen after a successful reset.
+                onSuccess()
+
+            } catch (exception: Exception) {
+                _errorMessage.value =
+                    "Could not reset the encryption key. Please try again."
+
+                _keyResetRequired.value = true
+
+            } finally {
+                _isResettingKey.value = false
+            }
+        }
+    }
+
+
+    /**
+     * Dismisses the key reset confirmation dialog.
+     *
+     * No password entries or encryption keys are deleted.
+     */
+    fun dismissKeyResetDialog() {
+        _keyResetRequired.value = false
+    }
+
+    /**
+     * Hides the currently revealed password.
      */
     fun hidePassword() {
         _decryptedPassword.value = null
     }
 
     /**
-     * Deletes a password entry using its ID.
-     *
-     * @param id Unique ID of the entry to delete.
+     * Deletes a single password entry.
      */
     fun deletePassword(id: String) {
         viewModelScope.launch {
@@ -133,7 +192,8 @@ class PasswordViewModel(
                 _errorMessage.value = null
                 _decryptedPassword.value = null
             } catch (exception: Exception) {
-                _errorMessage.value = "Could not delete password entry."
+                _errorMessage.value =
+                    "Could not delete password entry."
             }
         }
     }

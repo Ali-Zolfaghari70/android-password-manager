@@ -5,6 +5,9 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,9 +59,69 @@ class MainActivity : FragmentActivity() {
 
                 val navController = rememberNavController()
 
-                // Keeps the selected entry while navigating to its details.
                 val selectedEntry = remember {
                     mutableStateOf<PasswordEntry?>(null)
+                }
+
+                // Observe whether the encryption key requires a reset.
+                val keyResetRequired by
+                passwordViewModel.keyResetRequired
+                    .collectAsStateWithLifecycle()
+
+
+                val isResettingKey by
+                passwordViewModel.isResettingKey
+                    .collectAsStateWithLifecycle()
+
+                // Show a confirmation dialog when the key is invalidated.
+                if (keyResetRequired) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            passwordViewModel.dismissKeyResetDialog()
+                        },
+                        title = {
+                            Text("Encryption Key Invalidated")
+                        },
+                        text = {
+                            Text(
+                                "Your biometric credentials have changed. " +
+                                        "Your saved passwords can no longer be " +
+                                        "decrypted with the previous key.\n\n" +
+                                        "If you continue, all saved password entries " +
+                                        "will be permanently deleted and a new " +
+                                        "encryption key will be created.\n\n" +
+                                        "This action cannot be undone."
+                            )
+                        },
+
+                        confirmButton = {
+                            TextButton(
+                                enabled = !isResettingKey,
+                                onClick = {
+                                    passwordViewModel.confirmKeyReset {
+                                        navController.popBackStack(
+                                            route = "password_list",
+                                            inclusive = false
+                                        )
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    if (isResettingKey) "Resetting..." else "Reset"
+                                )
+                            }
+                        },
+
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    passwordViewModel.dismissKeyResetDialog()
+                                }
+                            ) {
+                                Text("Cancel")
+                            }
+                        }
+                    )
                 }
 
                 NavHost(
@@ -111,6 +174,7 @@ class MainActivity : FragmentActivity() {
                         val entry = selectedEntry.value
 
                         if (entry != null) {
+
                             val decryptedPassword by
                             passwordViewModel.decryptedPassword
                                 .collectAsStateWithLifecycle()

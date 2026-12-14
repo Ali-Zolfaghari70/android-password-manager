@@ -55,7 +55,7 @@ class PasswordApplication : Application() {
     /**
      * Provides the biometric authentication manager.
      */
-    private val biometricManager by lazy {
+    private val biometricPromptManager by lazy {
         BiometricPromptManager()
     }
 
@@ -69,7 +69,7 @@ class PasswordApplication : Application() {
         PasswordManager(
             repository = passwordRepository,
             encryptionManager = encryptionManager,
-            biometricManager = biometricManager
+            biometricPromptManager = biometricPromptManager
         )
     }
 }

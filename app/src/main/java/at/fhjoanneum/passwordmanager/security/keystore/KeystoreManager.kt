@@ -21,34 +21,50 @@ class KeystoreManager {
     }
 
     /**
-     * Returns the existing AES key or creates a new one.
+     * Returns the existing AES key without creating a replacement.
      *
-     * @return The AES secret key stored in Android Keystore.
+     * @return Existing AES secret key, or null if no key exists.
      */
-    fun getOrCreateSecretKey(): SecretKey {
+    fun getExistingSecretKey(): SecretKey? {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
             load(null)
         }
 
-        val existingKey = keyStore.getKey(KEY_ALIAS, null)
+        return keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+    }
 
-        if (existingKey is SecretKey) {
-            return existingKey
-        }
-
+    /**
+     * Creates a new AES-256 key in Android Keystore.
+     *
+     * This method must only be called after the application
+     * has safely handled any data encrypted with the previous key.
+     *
+     * @return Newly generated AES secret key.
+     */
+    fun createNewSecretKey(): SecretKey {
+        deleteSecretKey()
         return generateSecretKey()
     }
 
     /**
-     * Generates a new AES-256 key in Android Keystore.
+     * Deletes the existing AES key from Android Keystore.
+     */
+    fun deleteSecretKey() {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
+            load(null)
+        }
+
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            keyStore.deleteEntry(KEY_ALIAS)
+        }
+    }
+
+    /**
+     * Generates a new AES-256 key with strong biometric authentication.
      *
-     * The key requires strong biometric authentication
-     * for every encryption or decryption operation.
+     * The key is invalidated when a new biometric credential is enrolled.
      *
-     * The key is invalidated when a new biometric credential
-     * is enrolled on the device.
-     *
-     * @return The newly generated AES secret key.
+     * @return Newly generated AES secret key.
      */
     private fun generateSecretKey(): SecretKey {
         val keyGenerator = KeyGenerator.getInstance(
@@ -58,11 +74,14 @@ class KeystoreManager {
 
         val keySpec = KeyGenParameterSpec.Builder(
             KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            KeyProperties.PURPOSE_ENCRYPT or
+                    KeyProperties.PURPOSE_DECRYPT
         )
             .setKeySize(256)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setEncryptionPaddings(
+                KeyProperties.ENCRYPTION_PADDING_NONE
+            )
             .setUserAuthenticationRequired(true)
             .setUserAuthenticationParameters(
                 0,
